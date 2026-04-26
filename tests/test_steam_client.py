@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import httpx
+import pytest
+import respx
+
+from cs2_arb.config import Settings
+from cs2_arb.steam.catalog import SEARCH_URL, iter_catalog
+from cs2_arb.steam.client import SteamClient
+from cs2_arb.steam.prices import fetch_price_snapshot
+
+
+@pytest.fixture
+def fast_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.setenv("CS2ARB_REQUESTS_PER_MINUTE", "600")
+    monkeypatch.setenv("CS2ARB_MAX_RETRIES", "0")
+    monkeypatch.setenv("CS2ARB_CONCURRENCY", "2")
+    monkeypatch.setenv("CS2ARB_CATALOG_PAGE_SIZE", "2")
+    monkeypatch.setenv("CS2ARB_MAX_ITEMS", "5")
+    from cs2_arb import config
+
+    config.reset_settings_cache()
+    return config.get_settings()
+
+
+@respx.mock
+async def test_iter_catalog_pagination(fast_settings: Settings) -> None:
+    page1 = {
+        "results": [
+            {"hash_name": "AK-47 | Redline (Field-Tested)", "name": "AK-47 | Redline (FT)", "sell_price": 1234, "sell_listings": 50},
+            {"hash_name": "M4A4 | Howl (Factory New)", "name": "M4A4 | Howl (FN)", "sell_price": 999999, "sell_listings": 1},
+        ]
+    }
+    page2 = {"results": [{"hash_name": "AWP | Asiimov (FT)", "name": "AWP | Asiimov (FT)", "sell_price": 5500, "sell_listings": 25}]}
+
+    respx.get(SEARCH_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=page1),
+            httpx.Response(200, json=page2),
+            httpx.Response(200, json={"results": []}),
+        ]
+    )
+
+    async with SteamClient(fast_settings) as client:
+        names = [entry.market_hash_name async for entry in iter_catalog(client)]
+
+    assert names == [
+        "AK-47 | Redline (Field-Tested)",
+        "M4A4 | Howl (Factory New)",
+        "AWP | Asiimov (FT)",
+    ]
+
+
+@respx.mock
+async def test_fetch_price_snapshot(fast_settings: Settings) -> None:
+    listing_html = """
+        <html><body>
+          <script>Market_LoadOrderSpread( 12345 );</script>
+        </body></html>
+    """
+    respx.get(url__startswith="https://steamcommunity.com/market/listings/730/").mock(
+        return_value=httpx.Response(200, text=listing_html)
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/priceoverview/").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": True,
+                "lowest_price": "$1.50",
+                "median_price": "$1.55",
+                "volume": "200",
+            },
+        )
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/itemordershistogram").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": 1,
+                "buy_order_graph": [[0.85, 5, "5 buy orders at $0.85 or higher"]],
+                "sell_order_graph": [[1.50, 10, "10 sell orders at $1.50 or lower"]],
+            },
+        )
+    )
+
+    async with SteamClient(fast_settings) as client:
+        snapshot = await fetch_price_snapshot(client, "AK-47 | Redline (Field-Tested)")
+
+    assert snapshot.error is None
+    assert snapshot.name_id == "12345"
+    assert snapshot.lowest_sell == 1.50
+    assert snapshot.highest_buy == 0.85
+    assert snapshot.volume_24h == 200

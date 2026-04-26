@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+  <h2>{{ item.name }}</h2>
+  <p><a href="https://steamcommunity.com/market/listings/730/{{ item.name|urlencode }}" target="_blank" rel="noopener">Open on Steam Market</a></p>
+  <table>
+    <thead>
+      <tr>
+        <th>Taken at</th>
+        <th>Lowest sell</th>
+        <th>Highest buy</th>
+        <th>Median sell</th>
+        <th>24h vol</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in snapshots %}
+        <tr>
+          <td>{{ s.taken_at.strftime("%Y-%m-%d %H:%M") }}</td>
+          <td>{% if s.lowest_sell %}${{ "%.2f"|format(s.lowest_sell) }}{% else %}-{% endif %}</td>
+          <td>{% if s.highest_buy %}${{ "%.2f"|format(s.highest_buy) }}{% else %}-{% endif %}</td>
+          <td>{% if s.median_sell %}${{ "%.2f"|format(s.median_sell) }}{% else %}-{% endif %}</td>
+          <td>{{ s.volume_24h }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

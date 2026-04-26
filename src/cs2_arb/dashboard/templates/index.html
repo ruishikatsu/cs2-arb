@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Top opportunities{% endblock %}
+{% block content %}
+  {% if opportunities %}
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Buy</th>
+          <th>Sell</th>
+          <th>Net after fees</th>
+          <th>Profit</th>
+          <th>Spread %</th>
+          <th>24h vol</th>
+          <th>Score</th>
+          <th>Detected</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in opportunities %}
+          <tr>
+            <td><a href="/items/{{ o.item_id }}">{{ o.name }}</a></td>
+            <td>${{ "%.2f"|format(o.buy_price) }}</td>
+            <td>${{ "%.2f"|format(o.sell_price) }}</td>
+            <td>${{ "%.2f"|format(o.seller_net) }}</td>
+            <td class="{{ 'pos' if o.profit > 0 else 'neg' }}">${{ "%.2f"|format(o.profit) }}</td>
+            <td>{{ "%.2f"|format(o.spread_pct) }}</td>
+            <td>{{ o.volume_24h }}</td>
+            <td>{{ "%.4f"|format(o.score) }}</td>
+            <td class="muted">{{ o.detected_at.strftime("%Y-%m-%d %H:%M") }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No open opportunities. Run <code>cs2-arb refresh-catalog</code> then <code>cs2-arb scan</code>.</p>
+  {% endif %}
+{% endblock %}

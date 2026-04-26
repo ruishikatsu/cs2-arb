@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{% block title %}cs2-arb{% endblock %}</title>
+  <style>
+    body { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; margin: 1.5rem; background: #0f1218; color: #e6e6e6; }
+    a { color: #74c7ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #1f2630; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { background: #161b24; position: sticky; top: 0; }
+    tr:hover td { background: #11151c; }
+    .pos { color: #6ddc6d; }
+    .neg { color: #ff6c6c; }
+    .muted { color: #6b7280; font-size: 0.85rem; }
+    h1 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>cs2-arb</h1>
+    <p class="muted"><a href="/">Opportunities</a></p>
+  </header>
+  {% block content %}{% endblock %}
+</body>
+</html>
