@@ -26,14 +26,17 @@ class CatalogEntry:
 async def iter_catalog(client: SteamClient, max_items: int | None = None) -> AsyncIterator[CatalogEntry]:
     """Iterate over CS2 market items, paging via ?start=...&count=...
 
-    Steam's `total_count` is unreliable on big appids — we stop when we get
-    fewer items than we asked for, or when we hit ``max_items``.
+    Steam silently caps ``count`` at ~10 regardless of what we ask for, so we
+    cannot use "fewer results than requested" as a stop signal. Instead we
+    stop when the API returns an empty page, when ``total_count`` is reached,
+    or when ``max_items`` is hit.
     """
     settings = get_settings()
     limit = max_items if max_items is not None else settings.max_items
     page_size = settings.catalog_page_size
     seen = 0
     start = 0
+    total_count: int | None = None
 
     while seen < limit:
         page_count = min(page_size, limit - seen)
@@ -50,6 +53,10 @@ async def iter_catalog(client: SteamClient, max_items: int | None = None) -> Asy
         if not data:
             logger.warning("catalog page %s returned empty payload", start)
             return
+        if total_count is None:
+            tc = data.get("total_count")
+            if isinstance(tc, int):
+                total_count = tc
         results = data.get("results")
         if not isinstance(results, list) or not results:
             return
@@ -73,9 +80,9 @@ async def iter_catalog(client: SteamClient, max_items: int | None = None) -> Asy
             if seen >= limit:
                 return
 
-        if len(results) < page_count:
-            return
         start += len(results)
+        if total_count is not None and start >= total_count:
+            return
 
 
 __all__ = ["SEARCH_URL", "CatalogEntry", "iter_catalog"]
