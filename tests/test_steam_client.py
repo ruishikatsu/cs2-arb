@@ -139,3 +139,82 @@ async def test_fetch_price_snapshot(fast_settings: Settings) -> None:
     assert snapshot.lowest_sell == 1.50
     assert snapshot.highest_buy == 0.85
     assert snapshot.volume_24h == 200
+
+
+@respx.mock
+async def test_lowest_sell_prefers_histogram_over_stale_priceoverview(
+    fast_settings: Settings,
+) -> None:
+    """Regression: priceoverview is cached and can lag minutes behind the live
+    order book. We must use the histogram's sell_order_graph[0][0] when present."""
+    listing_html = "<script>Market_LoadOrderSpread( 99 );</script>"
+    respx.get(url__startswith="https://steamcommunity.com/market/listings/730/").mock(
+        return_value=httpx.Response(200, text=listing_html)
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/priceoverview/").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": True,
+                "lowest_price": "$12.35",
+                "median_price": "$8.61",
+                "volume": "442",
+            },
+        )
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/itemordershistogram").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": 1,
+                "buy_order_graph": [[7.82, 75666, "75666 buy orders"]],
+                "sell_order_graph": [[8.98, 12, "12 sell orders"]],
+            },
+        )
+    )
+
+    async with SteamClient(fast_settings) as client:
+        snapshot = await fetch_price_snapshot(client, "AK-47 | Phantom Disruptor (FT)")
+
+    assert snapshot.lowest_sell == 8.98
+    assert snapshot.highest_buy == 7.82
+    assert snapshot.median_sell == 8.61
+    assert snapshot.volume_24h == 442
+
+
+@respx.mock
+async def test_lowest_sell_falls_back_to_priceoverview_when_histogram_empty(
+    fast_settings: Settings,
+) -> None:
+    """If the histogram has no sell orders, keep the cached priceoverview value."""
+    listing_html = "<script>Market_LoadOrderSpread( 42 );</script>"
+    respx.get(url__startswith="https://steamcommunity.com/market/listings/730/").mock(
+        return_value=httpx.Response(200, text=listing_html)
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/priceoverview/").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": True,
+                "lowest_price": "$2.00",
+                "median_price": "$2.05",
+                "volume": "10",
+            },
+        )
+    )
+    respx.get(url__startswith="https://steamcommunity.com/market/itemordershistogram").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": 1,
+                "buy_order_graph": [[1.50, 3, "3 buy orders"]],
+                "sell_order_graph": [],
+            },
+        )
+    )
+
+    async with SteamClient(fast_settings) as client:
+        snapshot = await fetch_price_snapshot(client, "Some Illiquid Item")
+
+    assert snapshot.lowest_sell == 2.00
+    assert snapshot.highest_buy == 1.50

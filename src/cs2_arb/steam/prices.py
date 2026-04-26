@@ -77,22 +77,25 @@ async def fetch_price_snapshot(
             market_hash_name, name_id, None, None, None, 0, error="priceoverview_failed"
         )
 
-    lowest_sell = parse_price(overview.get("lowest_price"))
+    # priceoverview is documented-cached by Valve and can lag the live order
+    # book by minutes. We trust it only for `volume` and `median_price`; the
+    # histogram provides real-time `lowest_sell` and `highest_buy`. Fall back
+    # to the cached `lowest_price` only if the histogram is unavailable.
+    overview_lowest_sell = parse_price(overview.get("lowest_price"))
     median_sell = parse_price(overview.get("median_price"))
     volume_24h = parse_int(overview.get("volume"))
 
+    histogram_lowest_sell: float | None = None
     highest_buy: float | None = None
     if name_id:
         histogram = await client.get_json(_histogram_url(name_id))
         if histogram is not None:
-            graph = histogram.get("buy_order_graph")
-            if isinstance(graph, list) and graph:
-                first = graph[0]
-                if isinstance(first, list) and first:
-                    try:
-                        highest_buy = float(first[0])
-                    except (TypeError, ValueError):
-                        highest_buy = None
+            highest_buy = _top_of_graph(histogram.get("buy_order_graph"))
+            histogram_lowest_sell = _top_of_graph(histogram.get("sell_order_graph"))
+
+    lowest_sell = (
+        histogram_lowest_sell if histogram_lowest_sell is not None else overview_lowest_sell
+    )
 
     return PriceSnapshotData(
         market_hash_name=market_hash_name,
@@ -102,6 +105,19 @@ async def fetch_price_snapshot(
         highest_buy=highest_buy,
         volume_24h=volume_24h,
     )
+
+
+def _top_of_graph(graph: object) -> float | None:
+    """Return graph[0][0] as float, or None if the structure isn't usable."""
+    if not isinstance(graph, list) or not graph:
+        return None
+    first = graph[0]
+    if not isinstance(first, list) or not first:
+        return None
+    try:
+        return float(first[0])
+    except (TypeError, ValueError):
+        return None
 
 
 __all__ = ["PriceSnapshotData", "fetch_name_id", "fetch_price_snapshot"]
