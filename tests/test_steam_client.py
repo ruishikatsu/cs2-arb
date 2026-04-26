@@ -24,6 +24,54 @@ def fast_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
 
 
 @respx.mock
+async def test_iter_catalog_keeps_paging_when_steam_caps_page_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: Steam silently caps `count` at ~10 — pagination must not stop
+    just because the page came back smaller than requested."""
+    monkeypatch.setenv("CS2ARB_REQUESTS_PER_MINUTE", "600")
+    monkeypatch.setenv("CS2ARB_MAX_RETRIES", "0")
+    monkeypatch.setenv("CS2ARB_CONCURRENCY", "2")
+    monkeypatch.setenv("CS2ARB_CATALOG_PAGE_SIZE", "50")
+    monkeypatch.setenv("CS2ARB_MAX_ITEMS", "9")
+    from cs2_arb import config
+
+    config.reset_settings_cache()
+    settings = config.get_settings()
+
+    page = {"total_count": 100, "results": [
+        {"hash_name": "Item A", "name": "A", "sell_price": 100, "sell_listings": 1},
+        {"hash_name": "Item B", "name": "B", "sell_price": 200, "sell_listings": 1},
+        {"hash_name": "Item C", "name": "C", "sell_price": 300, "sell_listings": 1},
+    ]}
+    page2 = {"total_count": 100, "results": [
+        {"hash_name": "Item D", "name": "D", "sell_price": 400, "sell_listings": 1},
+        {"hash_name": "Item E", "name": "E", "sell_price": 500, "sell_listings": 1},
+        {"hash_name": "Item F", "name": "F", "sell_price": 600, "sell_listings": 1},
+    ]}
+    page3 = {"total_count": 100, "results": [
+        {"hash_name": "Item G", "name": "G", "sell_price": 700, "sell_listings": 1},
+        {"hash_name": "Item H", "name": "H", "sell_price": 800, "sell_listings": 1},
+        {"hash_name": "Item I", "name": "I", "sell_price": 900, "sell_listings": 1},
+    ]}
+
+    respx.get(SEARCH_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=page),
+            httpx.Response(200, json=page2),
+            httpx.Response(200, json=page3),
+        ]
+    )
+
+    async with SteamClient(settings) as client:
+        names = [entry.market_hash_name async for entry in iter_catalog(client)]
+
+    assert len(names) == 9
+    assert names[0] == "Item A"
+    assert names[-1] == "Item I"
+
+
+@respx.mock
 async def test_iter_catalog_pagination(fast_settings: Settings) -> None:
     page1 = {
         "results": [
