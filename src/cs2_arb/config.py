@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///arb.db"
 
     max_items: int = 10000
-    catalog_page_size: int = 100
+    # Steam silently caps `count` at ~10 on /market/search/render, so we use 10.
+    catalog_page_size: int = 10
 
     min_weekly_volume: int = 100
     min_spread_pct: float = 1.0
