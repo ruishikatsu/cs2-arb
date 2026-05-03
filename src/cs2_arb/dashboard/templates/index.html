@@ -1,11 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Top opportunities{% endblock %}
 {% block content %}
+  <form class="filters" method="get" action="/">
+    <label>Game:
+      <select name="game">
+        <option value="">all</option>
+        {% for g in games %}
+          <option value="{{ g.value }}" {% if selected_game == g.value %}selected{% endif %}>{{ g.display_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Direction:
+      <select name="direction">
+        <option value="">all</option>
+        <option value="steam_only" {% if selected_direction == 'steam_only' %}selected{% endif %}>Steam only</option>
+        <option value="steam_to_skinport" {% if selected_direction == 'steam_to_skinport' %}selected{% endif %}>Steam → Skinport</option>
+        <option value="skinport_to_steam" {% if selected_direction == 'skinport_to_steam' %}selected{% endif %}>Skinport → Steam</option>
+      </select>
+    </label>
+    <button type="submit">Apply</button>
+  </form>
+
   {% if opportunities %}
     <table>
       <thead>
         <tr>
           <th>Item</th>
+          <th>Game</th>
+          <th>Direction</th>
           <th>Buy</th>
           <th>Sell</th>
           <th>Net after fees</th>
@@ -20,6 +42,8 @@
         {% for o in opportunities %}
           <tr>
             <td><a href="/items/{{ o.item_id }}">{{ o.name }}</a></td>
+            <td><span class="pill pill-{{ o.game }}">{{ o.game }}</span></td>
+            <td><span class="pill pill-{{ o.direction }}">{{ o.buy_market }} → {{ o.sell_market }}</span></td>
             <td>${{ "%.2f"|format(o.buy_price) }}</td>
             <td>${{ "%.2f"|format(o.sell_price) }}</td>
             <td>${{ "%.2f"|format(o.seller_net) }}</td>
@@ -33,6 +57,6 @@
       </tbody>
     </table>
   {% else %}
-    <p class="muted">No open opportunities. Run <code>cs2-arb refresh-catalog</code> then <code>cs2-arb scan</code>.</p>
+    <p class="muted">No open opportunities. Run <code>cs2-arb refresh-catalog</code>, <code>cs2-arb scan</code>, then optionally <code>cs2-arb pull-skinport</code> + <code>cs2-arb cross-market</code>.</p>
   {% endif %}
 {% endblock %}

@@ -9,10 +9,19 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
-from ..db import ArbitrageOpportunity, Item, PriceSnapshot, init_db, session_scope
+from ..db import (
+    ArbitrageOpportunity,
+    ExternalSnapshot,
+    Item,
+    PriceSnapshot,
+    init_db,
+    session_scope,
+)
+from ..games import Game
+
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 app = FastAPI(title="cs2-arb dashboard")
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
 @app.on_event("startup")
@@ -20,22 +29,43 @@ def _startup() -> None:
     init_db()
 
 
+def _enabled_games_view() -> list[dict[str, str]]:
+    return [{"value": g.value, "display_name": g.display_name} for g in Game]
+
+
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, limit: int = 50) -> HTMLResponse:
+def index(
+    request: Request,
+    limit: int = 50,
+    game: str | None = None,
+    direction: str | None = None,
+) -> HTMLResponse:
+    """Top opportunities filtered by game and direction.
+
+    * ``game`` — ``cs2`` / ``rust``; ``None`` means all games.
+    * ``direction`` — ``steam_only`` / ``steam_to_skinport`` / ``skinport_to_steam``;
+      ``None`` means all directions.
+    """
     with session_scope() as db:
-        rows = (
-            db.execute(
-                select(ArbitrageOpportunity, Item)
-                .join(Item, Item.id == ArbitrageOpportunity.item_id)
-                .where(ArbitrageOpportunity.status == "open")
-                .order_by(ArbitrageOpportunity.score.desc())
-                .limit(limit)
-            )
-            .all()
+        stmt = (
+            select(ArbitrageOpportunity, Item)
+            .join(Item, Item.id == ArbitrageOpportunity.item_id)
+            .where(ArbitrageOpportunity.status == "open")
         )
+        if game:
+            stmt = stmt.where(Item.game == game)
+        if direction:
+            stmt = stmt.where(ArbitrageOpportunity.direction == direction)
+        stmt = stmt.order_by(ArbitrageOpportunity.score.desc()).limit(limit)
+
+        rows = db.execute(stmt).all()
         opportunities = [
             {
                 "name": item.market_hash_name,
+                "game": item.game,
+                "direction": opp.direction,
+                "buy_market": opp.buy_market,
+                "sell_market": opp.sell_market,
                 "buy_price": opp.buy_price,
                 "sell_price": opp.sell_price,
                 "seller_net": opp.seller_net,
@@ -49,7 +79,14 @@ def index(request: Request, limit: int = 50) -> HTMLResponse:
             for opp, item in rows
         ]
     return templates.TemplateResponse(
-        request, "index.html", {"opportunities": opportunities}
+        request,
+        "index.html",
+        {
+            "opportunities": opportunities,
+            "games": _enabled_games_view(),
+            "selected_game": game or "",
+            "selected_direction": direction or "",
+        },
     )
 
 
@@ -69,6 +106,16 @@ def item_detail(request: Request, item_id: int, history: int = 200) -> HTMLRespo
             .scalars()
             .all()
         )
+        externals = list(
+            db.execute(
+                select(ExternalSnapshot)
+                .where(ExternalSnapshot.item_id == item_id)
+                .order_by(ExternalSnapshot.taken_at.desc())
+                .limit(history)
+            )
+            .scalars()
+            .all()
+        )
         snapshot_rows = [
             {
                 "taken_at": s.taken_at,
@@ -79,9 +126,35 @@ def item_detail(request: Request, item_id: int, history: int = 200) -> HTMLRespo
             }
             for s in snapshots
         ]
-        item_view = {"id": item.id, "name": item.market_hash_name}
+        external_rows = [
+            {
+                "market": s.market,
+                "taken_at": s.taken_at,
+                "lowest_sell": s.lowest_sell,
+                "suggested_price": s.suggested_price,
+                "quantity": s.quantity,
+            }
+            for s in externals
+        ]
+        try:
+            game_obj = Game.from_str(item.game)
+            app_id = game_obj.app_id
+        except ValueError:
+            app_id = 0
+        item_view = {
+            "id": item.id,
+            "name": item.market_hash_name,
+            "game": item.game,
+            "app_id": app_id,
+        }
     return templates.TemplateResponse(
-        request, "item.html", {"item": item_view, "snapshots": snapshot_rows}
+        request,
+        "item.html",
+        {
+            "item": item_view,
+            "snapshots": snapshot_rows,
+            "external_snapshots": external_rows,
+        },
     )
 
 

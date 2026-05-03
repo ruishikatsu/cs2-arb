@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
-  <h2>{{ item.name }}</h2>
-  <p><a href="https://steamcommunity.com/market/listings/730/{{ item.name|urlencode }}" target="_blank" rel="noopener">Open on Steam Market</a></p>
+  <h2>{{ item.name }} <span class="pill pill-{{ item.game }}">{{ item.game }}</span></h2>
+  <p>
+    <a href="https://steamcommunity.com/market/listings/{{ item.app_id }}/{{ item.name|urlencode }}" target="_blank" rel="noopener">Open on Steam Market</a>
+    &middot;
+    <a href="https://skinport.com/market?item={{ item.name|urlencode }}&appid={{ item.app_id }}" target="_blank" rel="noopener">Open on Skinport</a>
+  </p>
+
+  <h3>Steam snapshots</h3>
   <table>
     <thead>
       <tr>
@@ -25,4 +31,30 @@
       {% endfor %}
     </tbody>
   </table>
+
+  {% if external_snapshots %}
+    <h3>External market snapshots</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Market</th>
+          <th>Taken at</th>
+          <th>Lowest sell</th>
+          <th>Suggested</th>
+          <th>Quantity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in external_snapshots %}
+          <tr>
+            <td><span class="pill">{{ s.market }}</span></td>
+            <td>{{ s.taken_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td>{% if s.lowest_sell %}${{ "%.2f"|format(s.lowest_sell) }}{% else %}-{% endif %}</td>
+            <td>{% if s.suggested_price %}${{ "%.2f"|format(s.suggested_price) }}{% else %}-{% endif %}</td>
+            <td>{{ s.quantity }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
 {% endblock %}
