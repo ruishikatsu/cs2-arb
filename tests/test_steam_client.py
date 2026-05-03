@@ -5,6 +5,7 @@ import pytest
 import respx
 
 from cs2_arb.config import Settings
+from cs2_arb.games import Game
 from cs2_arb.steam.catalog import SEARCH_URL, iter_catalog
 from cs2_arb.steam.client import SteamClient
 from cs2_arb.steam.prices import fetch_price_snapshot
@@ -64,7 +65,7 @@ async def test_iter_catalog_keeps_paging_when_steam_caps_page_size(
     )
 
     async with SteamClient(settings) as client:
-        names = [entry.market_hash_name async for entry in iter_catalog(client)]
+        names = [entry.market_hash_name async for entry in iter_catalog(client, Game.CS2)]
 
     assert len(names) == 9
     assert names[0] == "Item A"
@@ -90,7 +91,7 @@ async def test_iter_catalog_pagination(fast_settings: Settings) -> None:
     )
 
     async with SteamClient(fast_settings) as client:
-        names = [entry.market_hash_name async for entry in iter_catalog(client)]
+        names = [entry.market_hash_name async for entry in iter_catalog(client, Game.CS2)]
 
     assert names == [
         "AK-47 | Redline (Field-Tested)",
@@ -132,7 +133,7 @@ async def test_fetch_price_snapshot(fast_settings: Settings) -> None:
     )
 
     async with SteamClient(fast_settings) as client:
-        snapshot = await fetch_price_snapshot(client, "AK-47 | Redline (Field-Tested)")
+        snapshot = await fetch_price_snapshot(client, Game.CS2, "AK-47 | Redline (Field-Tested)")
 
     assert snapshot.error is None
     assert snapshot.name_id == "12345"
@@ -174,7 +175,7 @@ async def test_lowest_sell_prefers_histogram_over_stale_priceoverview(
     )
 
     async with SteamClient(fast_settings) as client:
-        snapshot = await fetch_price_snapshot(client, "AK-47 | Phantom Disruptor (FT)")
+        snapshot = await fetch_price_snapshot(client, Game.CS2, "AK-47 | Phantom Disruptor (FT)")
 
     assert snapshot.lowest_sell == 8.98
     assert snapshot.highest_buy == 7.82
@@ -214,7 +215,7 @@ async def test_lowest_sell_falls_back_to_priceoverview_when_histogram_empty(
     )
 
     async with SteamClient(fast_settings) as client:
-        snapshot = await fetch_price_snapshot(client, "Some Illiquid Item")
+        snapshot = await fetch_price_snapshot(client, Game.CS2, "Some Illiquid Item")
 
     assert snapshot.lowest_sell == 2.00
     assert snapshot.highest_buy == 1.50

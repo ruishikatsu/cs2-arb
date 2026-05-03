@@ -15,8 +15,16 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # ``app_id`` stays for backwards compatibility — it tracks
+    # ``default_game.app_id``. New code passes ``Game`` explicitly.
     app_id: int = 730
     currency: int = 1
+
+    # Multi-game support. ``default_game`` is the fallback when the CLI flag
+    # is omitted; ``enabled_games`` is the comma-separated list scanned by the
+    # scheduler in ``watch`` mode.
+    default_game: str = "cs2"
+    enabled_games: str = "cs2"
 
     database_url: str = "sqlite:///arb.db"
 
@@ -29,6 +37,16 @@ class Settings(BaseSettings):
     min_profit_usd: float = 0.10
     min_price: float = 0.50
     max_price: float = 200.0
+
+    # Skinport (https://skinport.com) — public read-only API, no key required.
+    skinport_enabled: bool = True
+    skinport_currency: str = "USD"
+    # Skinport seller fee depends on volume tier; 12% is the default for new
+    # accounts. Override via .env if your account has a lower rate.
+    skinport_seller_fee_pct: float = 12.0
+    # Their read endpoints are aggressively cached server-side — pulling more
+    # often than every 5 minutes just returns the same data.
+    skinport_pull_seconds: int = 600
 
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -51,6 +69,9 @@ class Settings(BaseSettings):
 
     def proxy_list(self) -> list[str]:
         return [p.strip() for p in self.proxies.split(",") if p.strip()]
+
+    def enabled_games_list(self) -> list[str]:
+        return [g.strip().lower() for g in self.enabled_games.split(",") if g.strip()]
 
 
 _settings: Settings | None = None

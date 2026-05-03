@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from ..config import get_settings
+from ..games import Game
 from ..parsing import detect_market_restriction, parse_int, parse_nameid_from_html, parse_price
 from .client import SteamClient
 
@@ -24,19 +25,18 @@ class PriceSnapshotData:
     error: str | None = None
 
 
-def _listing_url(market_hash_name: str) -> str:
-    settings = get_settings()
+def _listing_url(game: Game, market_hash_name: str) -> str:
     return (
-        f"https://steamcommunity.com/market/listings/{settings.app_id}/"
+        f"https://steamcommunity.com/market/listings/{game.app_id}/"
         f"{quote(market_hash_name, safe='')}"
     )
 
 
-def _priceoverview_url(market_hash_name: str) -> str:
+def _priceoverview_url(game: Game, market_hash_name: str) -> str:
     settings = get_settings()
     return (
         "https://steamcommunity.com/market/priceoverview/"
-        f"?appid={settings.app_id}&currency={settings.currency}"
+        f"?appid={game.app_id}&currency={settings.currency}"
         f"&market_hash_name={quote(market_hash_name, safe='')}"
     )
 
@@ -50,8 +50,10 @@ def _histogram_url(name_id: str) -> str:
     )
 
 
-async def fetch_name_id(client: SteamClient, market_hash_name: str) -> tuple[str | None, str | None]:
-    status, html = await client.get_text(_listing_url(market_hash_name))
+async def fetch_name_id(
+    client: SteamClient, game: Game, market_hash_name: str
+) -> tuple[str | None, str | None]:
+    status, html = await client.get_text(_listing_url(game, market_hash_name))
     if status != 200:
         return None, f"nameid_http_{status}"
     if detect_market_restriction(html):
@@ -63,15 +65,19 @@ async def fetch_name_id(client: SteamClient, market_hash_name: str) -> tuple[str
 
 
 async def fetch_price_snapshot(
-    client: SteamClient, market_hash_name: str, *, name_id: str | None = None
+    client: SteamClient,
+    game: Game,
+    market_hash_name: str,
+    *,
+    name_id: str | None = None,
 ) -> PriceSnapshotData:
     """Build a full snapshot. Looks up name_id via the listing page if missing."""
     if name_id is None:
-        name_id, err = await fetch_name_id(client, market_hash_name)
+        name_id, err = await fetch_name_id(client, game, market_hash_name)
         if err and not name_id:
             return PriceSnapshotData(market_hash_name, None, None, None, None, 0, error=err)
 
-    overview = await client.get_json(_priceoverview_url(market_hash_name))
+    overview = await client.get_json(_priceoverview_url(game, market_hash_name))
     if not overview or not overview.get("success"):
         return PriceSnapshotData(
             market_hash_name, name_id, None, None, None, 0, error="priceoverview_failed"

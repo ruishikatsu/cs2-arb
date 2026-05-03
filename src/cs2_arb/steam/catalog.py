@@ -1,4 +1,4 @@
-"""Pull the CS2 item catalog from /market/search/render."""
+"""Pull the per-game item catalog from Steam's /market/search/render endpoint."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from ..config import get_settings
+from ..games import Game
 from .client import SteamClient
 
 logger = logging.getLogger(__name__)
@@ -23,13 +24,17 @@ class CatalogEntry:
     sell_listings: int
 
 
-async def iter_catalog(client: SteamClient, max_items: int | None = None) -> AsyncIterator[CatalogEntry]:
-    """Iterate over CS2 market items, paging via ?start=...&count=...
+async def iter_catalog(
+    client: SteamClient,
+    game: Game,
+    max_items: int | None = None,
+) -> AsyncIterator[CatalogEntry]:
+    """Iterate over a game's market items, paging via ``?start=...&count=...``.
 
     Steam silently caps ``count`` at ~10 regardless of what we ask for, so we
-    cannot use "fewer results than requested" as a stop signal. Instead we
-    stop when the API returns an empty page, when ``total_count`` is reached,
-    or when ``max_items`` is hit.
+    cannot use "fewer results than requested" as a stop signal. We stop when
+    the API returns an empty page, when ``total_count`` is reached, or when
+    ``max_items`` is hit.
     """
     settings = get_settings()
     limit = max_items if max_items is not None else settings.max_items
@@ -41,7 +46,7 @@ async def iter_catalog(client: SteamClient, max_items: int | None = None) -> Asy
     while seen < limit:
         page_count = min(page_size, limit - seen)
         params: dict[str, str | int] = {
-            "appid": settings.app_id,
+            "appid": game.app_id,
             "norender": 1,
             "start": start,
             "count": page_count,
