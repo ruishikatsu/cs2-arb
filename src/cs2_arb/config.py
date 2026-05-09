@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # Their read endpoints are aggressively cached server-side — pulling more
     # often than every 5 minutes just returns the same data.
     skinport_pull_seconds: int = 600
+    # Skinport's edge (Cloudflare) geo-blocks several regions (notably
+    # RU/CIS) with HTTP 403. Set this to a single proxy URL to route only
+    # Skinport traffic through that proxy; Steam requests still use
+    # ``proxies`` / direct connection.
+    skinport_proxy: str = ""
 
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

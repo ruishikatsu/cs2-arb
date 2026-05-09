@@ -28,6 +28,20 @@ SKINPORT_API_URL = "https://api.skinport.com/v1/items"
 MARKET_NAME = "skinport"
 
 
+def _build_client(settings: Any) -> httpx.AsyncClient:
+    """Construct an httpx client for Skinport, optionally via a proxy.
+
+    Skinport's edge geo-blocks several regions; ``settings.skinport_proxy``
+    lets the caller route only this client through a proxy without affecting
+    Steam Market traffic.
+    """
+    kwargs: dict[str, Any] = {"timeout": settings.request_timeout}
+    proxy = (settings.skinport_proxy or "").strip()
+    if proxy:
+        kwargs["proxy"] = proxy
+    return httpx.AsyncClient(**kwargs)
+
+
 async def fetch_skinport_quotes(
     game: Game,
     *,
@@ -55,7 +69,7 @@ async def fetch_skinport_quotes(
     }
 
     owns_client = client is None
-    http = client or httpx.AsyncClient(timeout=settings.request_timeout)
+    http = client or _build_client(settings)
     try:
         response = await http.get(SKINPORT_API_URL, params=params, headers=headers)
     finally:
@@ -109,4 +123,4 @@ def _coerce_int(value: Any) -> int:
         return 0
 
 
-__all__ = ["MARKET_NAME", "SKINPORT_API_URL", "fetch_skinport_quotes"]
+__all__ = ["MARKET_NAME", "SKINPORT_API_URL", "_build_client", "fetch_skinport_quotes"]
